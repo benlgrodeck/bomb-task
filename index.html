@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bomb Risk Elicitation Task (BRET)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #f0f2f5;
+    color: #1a1a2e;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .container {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+    padding: 2rem;
+    max-width: 720px;
+    width: 95%;
+    text-align: center;
+  }
+  h1 { font-size: 1.6rem; margin-bottom: 0.5rem; }
+  h2 { font-size: 1.3rem; margin-bottom: 0.5rem; }
+  p { line-height: 1.5; margin-bottom: 0.75rem; }
+  .instructions { text-align: left; margin: 1rem 0; font-size: 0.95rem; }
+  .instructions li { margin-bottom: 0.4rem; }
+
+  .field { margin: 1rem 0; }
+  .field label { display: block; font-weight: 600; margin-bottom: 0.3rem; }
+  .field input {
+    padding: 0.5rem 0.75rem; font-size: 1rem; border: 2px solid #ccc;
+    border-radius: 6px; width: 260px; max-width: 100%;
+  }
+  .field input:focus { border-color: #4361ee; outline: none; }
+
+  .btn {
+    display: inline-block; padding: 0.6rem 1.6rem; font-size: 1rem;
+    font-weight: 600; border: none; border-radius: 8px; cursor: pointer;
+    transition: background 0.2s, transform 0.1s; margin: 0.3rem;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: #4361ee; color: #fff; }
+  .btn-primary:hover { background: #3a56d4; }
+  .btn-collect { background: #2ec4b6; color: #fff; font-size: 1.1rem; padding: 0.75rem 2rem; }
+  .btn-collect:hover { background: #25a89c; }
+  .btn-secondary { background: #6c757d; color: #fff; }
+  .btn-secondary:hover { background: #5a6268; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .grid-wrapper { margin: 1rem auto; }
+  .stats {
+    display: flex; justify-content: center; gap: 2rem;
+    margin-bottom: 1rem; font-size: 1.05rem; font-weight: 600;
+  }
+  .stats span { background: #e8ecf1; padding: 0.4rem 1rem; border-radius: 6px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    max-width: 350px;
+    margin: 0 auto;
+  }
+
+  /* Closed box */
+  .box {
+    aspect-ratio: 1;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 1.1rem; font-weight: 700;
+    background: linear-gradient(145deg, #c2cad6, #a8b2c0);
+    color: #6b7a8d;
+    border: 2px solid #99a5b4;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s, border-color 0.15s, transform 0.15s, color 0.15s;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.12);
+    gap: 1px;
+  }
+  .box .box-num { font-size: 0.7rem; font-weight: 600; }
+  .box .box-icon { font-size: 1.3rem; line-height: 1; }
+  .box:hover:not(.opened):not(.bomb):not(.bomb-safe):not(.closed-result) {
+    background: linear-gradient(145deg, #b0b9c7, #97a1b0);
+    transform: scale(1.08);
+    border-color: #7d8a9a;
+  }
+
+  /* Opened box — coin */
+  .box.opened {
+    background: #d4edda;
+    color: #28a745;
+    border-color: #28a745;
+    cursor: default;
+    box-shadow: none;
+  }
+
+  /* Bomb box */
+  .box.bomb {
+    background: #e63946;
+    color: #fff;
+    border-color: #b02a35;
+    cursor: default;
+    box-shadow: none;
+    animation: explode 0.5s ease-in-out;
+  }
+
+  /* Bomb location shown on results (wasn't opened) */
+  .box.bomb-safe {
+    background: #ffd166;
+    color: #1a1a2e;
+    border-color: #e6b84d;
+    cursor: default;
+    box-shadow: none;
+  }
+
+  /* Unopened on result screen */
+  .box.closed-result {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  @keyframes explode {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.3); }
+    60% { transform: scale(0.9); }
+    100% { transform: scale(1); }
+  }
+
+  .result-box {
+    margin: 1.5rem auto; padding: 1.5rem; border-radius: 10px;
+    font-size: 1.2rem; font-weight: 700; max-width: 400px;
+  }
+  .result-win { background: #d4edda; color: #155724; border: 2px solid #28a745; }
+  .result-lose { background: #f8d7da; color: #721c24; border: 2px solid #e63946; }
+
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  .admin-hint { margin-top: 1rem; font-size: 0.75rem; color: #aaa; }
+
+  .game-over-msg {
+    margin-top: 1rem; font-size: 1.3rem; font-weight: 700; color: #e63946;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- WELCOME SCREEN -->
+  <div id="welcome-screen" class="screen active">
+    <h1>Bomb Risk Elicitation Task</h1>
+    <p style="color:#666; font-size:0.9rem;">Crosetto &amp; Filippin (2013)</p>
+    <div class="instructions">
+      <p><strong>How to play:</strong></p>
+      <ol>
+        <li>You see a 5&times;5 grid of <strong>25 closed boxes</strong>.</li>
+        <li><strong>One box</strong> contains a hidden bomb &mdash; you don&rsquo;t know which one.</li>
+        <li><strong>Click a box</strong> to open it. If it&rsquo;s safe, you see a coin &mdash; that&rsquo;s <strong>+1 point</strong>.</li>
+        <li>If you open the bomb &rarr; <strong>BOOM! 0 points</strong>. You lose everything instantly.</li>
+        <li>At any time, press <strong>Collect Points</strong> to stop and keep what you&rsquo;ve earned.</li>
+        <li>The more boxes you open, the more you earn &mdash; but the risk grows!</li>
+      </ol>
+    </div>
+    <div class="field">
+      <label for="student-id">Your Name or Student ID</label>
+      <input type="text" id="student-id" placeholder="e.g. jsmith42" autocomplete="off">
+    </div>
+    <button class="btn btn-primary" id="start-btn">Start Game</button>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="game-screen" class="screen">
+    <h2>Open Boxes</h2>
+    <p style="font-size:0.9rem; color:#555;">Click a box to reveal what&rsquo;s inside.</p>
+    <div class="grid-wrapper">
+      <div class="stats">
+        <span>Points: <span id="count">0</span></span>
+        <span>Opened: <span id="opened-count">0</span> / 25</span>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+    <div id="game-over-msg" class="game-over-msg" style="display:none;"></div>
+    <div style="margin-top:1rem;">
+      <button class="btn btn-collect" id="confirm-btn" disabled>Collect Points</button>
+    </div>
+  </div>
+
+  <!-- RESULT SCREEN -->
+  <div id="result-screen" class="screen">
+    <h2>Results</h2>
+    <div id="result-info"></div>
+    <div id="result-grid-area">
+      <p style="font-size:0.85rem; color:#666; margin:0.75rem 0 0.5rem;">The bomb was in box <strong id="bomb-pos"></strong>.</p>
+      <div class="grid" id="result-grid" style="max-width:350px; margin:0 auto;"></div>
+    </div>
+    <div style="margin-top:1.5rem;">
+      <button class="btn btn-primary" id="play-again-btn">Play Again</button>
+      <button class="btn btn-secondary" id="download-btn">Download All Results (CSV)</button>
+    </div>
+    <div class="admin-hint">Press <kbd>A</kbd> to download aggregated CSV (admin)</div>
+  </div>
+
+</div>
+
+<script>
+(function() {
+  let bombLocation = -1;
+  let collected = new Set();
+  let gameActive = false;
+  const STORAGE_KEY = 'bret_results';
+
+  // ---- Sound effects (Web Audio API, no files needed) ----
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  function playCoinSound() {
+    // Mario-style ascending coin chime
+    const t = audioCtx.currentTime;
+    const osc1 = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc1.type = 'square';
+    osc2.type = 'square';
+    osc1.frequency.setValueAtTime(988, t);       // B5
+    osc1.frequency.setValueAtTime(1319, t + 0.07); // E6
+    osc2.frequency.setValueAtTime(988, t);
+    osc2.frequency.setValueAtTime(1319, t + 0.07);
+    osc2.detune.value = 12;
+    gain.gain.setValueAtTime(0.15, t);
+    gain.gain.setValueAtTime(0.15, t + 0.07);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    osc1.connect(gain);
+    osc2.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc1.start(t);
+    osc2.start(t);
+    osc1.stop(t + 0.3);
+    osc2.stop(t + 0.3);
+  }
+
+  function playBombSound() {
+    const t = audioCtx.currentTime;
+    // Low rumble
+    const osc = audioCtx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(80, t);
+    osc.frequency.exponentialRampToValueAtTime(30, t + 0.6);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.3, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.6);
+    // Noise burst for explosion texture
+    const bufferSize = audioCtx.sampleRate * 0.4;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1);
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const noiseGain = audioCtx.createGain();
+    noiseGain.gain.setValueAtTime(0.25, t);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    noise.connect(noiseGain);
+    noiseGain.connect(audioCtx.destination);
+    noise.start(t);
+    noise.stop(t + 0.4);
+  }
+
+  const screens = {
+    welcome: document.getElementById('welcome-screen'),
+    game: document.getElementById('game-screen'),
+    result: document.getElementById('result-screen'),
+  };
+  const studentInput = document.getElementById('student-id');
+  const startBtn = document.getElementById('start-btn');
+  const grid = document.getElementById('grid');
+  const countEl = document.getElementById('count');
+  const openedCountEl = document.getElementById('opened-count');
+  const confirmBtn = document.getElementById('confirm-btn');
+  const gameOverMsg = document.getElementById('game-over-msg');
+  const resultInfo = document.getElementById('result-info');
+  const bombPosEl = document.getElementById('bomb-pos');
+  const resultGrid = document.getElementById('result-grid');
+  const playAgainBtn = document.getElementById('play-again-btn');
+  const downloadBtn = document.getElementById('download-btn');
+
+  function showScreen(name) {
+    Object.values(screens).forEach(s => s.classList.remove('active'));
+    screens[name].classList.add('active');
+  }
+
+  function getResults() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+    catch { return []; }
+  }
+
+  function saveResult(entry) {
+    const results = getResults();
+    results.push(entry);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(results));
+  }
+
+  function toCSV(results) {
+    const header = 'student_id,boxes_collected,bomb_location,bomb_hit,earnings,timestamp';
+    const rows = results.map(r =>
+      [r.student_id, r.boxes_collected, r.bomb_location, r.bomb_hit, r.earnings, r.timestamp]
+        .map(v => '"' + String(v).replace(/"/g, '""') + '"')
+        .join(',')
+    );
+    return header + '\n' + rows.join('\n');
+  }
+
+  function downloadCSV(results, filename) {
+    const blob = new Blob([toCSV(results)], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function updateStats() {
+    countEl.textContent = collected.size;
+    openedCountEl.textContent = collected.size;
+    confirmBtn.disabled = collected.size === 0;
+  }
+
+  function makeBoxContent(num, icon) {
+    return '<span class="box-num">' + num + '</span><span class="box-icon">' + icon + '</span>';
+  }
+
+  // Build the game grid — all boxes start closed showing number + ?
+  function buildGameGrid() {
+    grid.innerHTML = '';
+    for (let i = 1; i <= 25; i++) {
+      const box = document.createElement('div');
+      box.className = 'box';
+      box.innerHTML = makeBoxContent(i, '?');
+      box.dataset.num = i;
+      box.addEventListener('click', () => openBox(box, i));
+      grid.appendChild(box);
+    }
+  }
+
+  function openBox(box, num) {
+    if (!gameActive || collected.has(num)) return;
+    // Resume audio context if suspended (mobile browsers require user gesture)
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    if (num === bombLocation) {
+      // BOMB — game over
+      gameActive = false;
+      box.classList.add('bomb');
+      box.innerHTML = makeBoxContent(num, '\uD83D\uDCA3');
+      playBombSound();
+      gameOverMsg.textContent = 'BOOM! You hit the bomb!';
+      gameOverMsg.style.display = 'block';
+      confirmBtn.disabled = true;
+      setTimeout(() => endGame(true), 1200);
+    } else {
+      // Safe — show coin
+      collected.add(num);
+      box.classList.add('opened');
+      box.innerHTML = makeBoxContent(num, '\uD83E\uDE99');
+      playCoinSound();
+      updateStats();
+
+      // If all 24 safe boxes opened, auto-collect
+      if (collected.size === 24) {
+        setTimeout(() => endGame(false), 500);
+      }
+    }
+  }
+
+  function endGame(bombHit) {
+    gameActive = false;
+    const earnings = bombHit ? 0 : collected.size;
+    const sid = studentInput.value.trim();
+
+    saveResult({
+      student_id: sid,
+      boxes_collected: collected.size,
+      bomb_location: bombLocation,
+      bomb_hit: bombHit,
+      earnings: earnings,
+      timestamp: new Date().toISOString(),
+    });
+
+    resultInfo.innerHTML = bombHit
+      ? '<div class="result-box result-lose">BOOM! You hit the bomb!<br>Earnings: 0 points</div>'
+      : '<div class="result-box result-win">Safe! You collected ' + earnings + ' point' + (earnings !== 1 ? 's' : '') + '.</div>';
+
+    bombPosEl.textContent = bombLocation;
+
+    // Build result grid showing final state
+    resultGrid.innerHTML = '';
+    for (let i = 1; i <= 25; i++) {
+      const box = document.createElement('div');
+      box.className = 'box';
+      if (collected.has(i)) {
+        box.classList.add('opened');
+        box.innerHTML = makeBoxContent(i, '\uD83E\uDE99');
+      } else if (i === bombLocation) {
+        box.classList.add(bombHit ? 'bomb' : 'bomb-safe');
+        box.innerHTML = makeBoxContent(i, '\uD83D\uDCA3');
+      } else {
+        box.classList.add('closed-result');
+        box.innerHTML = makeBoxContent(i, '?');
+      }
+      resultGrid.appendChild(box);
+    }
+
+    showScreen('result');
+  }
+
+  // ---- Start ----
+  startBtn.addEventListener('click', () => {
+    const sid = studentInput.value.trim();
+    if (!sid) { studentInput.focus(); studentInput.style.borderColor = '#e63946'; return; }
+    studentInput.style.borderColor = '#ccc';
+
+    bombLocation = Math.floor(Math.random() * 25) + 1;
+    collected = new Set();
+    gameActive = true;
+    gameOverMsg.style.display = 'none';
+
+    buildGameGrid();
+    updateStats();
+    showScreen('game');
+  });
+
+  // ---- Collect Points ----
+  confirmBtn.addEventListener('click', () => {
+    if (collected.size === 0 || !gameActive) return;
+    endGame(false);
+  });
+
+  // ---- Play Again ----
+  playAgainBtn.addEventListener('click', () => {
+    showScreen('welcome');
+  });
+
+  // ---- Download ----
+  downloadBtn.addEventListener('click', () => {
+    const results = getResults();
+    if (results.length === 0) { alert('No results saved yet.'); return; }
+    downloadCSV(results, 'bret_results.csv');
+  });
+
+  // ---- Admin shortcut (A key on result screen) ----
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'a' || e.key === 'A') {
+      if (screens.result.classList.contains('active')) {
+        const results = getResults();
+        if (results.length === 0) { alert('No results saved yet.'); return; }
+        downloadCSV(results, 'bret_all_results_' + new Date().toISOString().slice(0,10) + '.csv');
+      }
+    }
+  });
+
+  // ---- Enter key on welcome ----
+  studentInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') startBtn.click();
+  });
+})();
+</script>
+</body>
+</html>
